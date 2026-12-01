@@ -1,4 +1,4 @@
-// HTTP server: static web/, GET /events (SSE snapshots), POST /hook/:src, POST /api/update[/check], GET /health.
+// HTTP server: static web/, GET /events (SSE snapshots), POST /hook/:src, POST /api/update[/check], POST /api/error, GET /health.
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -16,7 +16,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const MAX_BODY = 1024 * 1024;
 
 export function startServer({ port = 4517, host = '127.0.0.1', home = os.homedir(), log = console.log, debug = !!process.env.AGENT_OFFICE_DEBUG,
-  updates = !process.env.AGENT_OFFICE_NO_UPDATE_CHECK, restart = null, updater: injected = null } = {}) {
+  updates = !process.env.AGENT_OFFICE_NO_UPDATE_CHECK, restart = null, updater: injected = null, reporter = null } = {}) {
   const store = createStore();
   const claude = createClaudeSource(store, { home });
   const cursor = createCursorSource(store, { home });
@@ -52,6 +52,23 @@ export function startServer({ port = 4517, host = '127.0.0.1', home = os.homedir
         res.writeHead(204).end();
         if (size > MAX_BODY) return;
         try { hook(src, JSON.parse(body)); lastHook = Date.now(); } catch {}
+      });
+      return;
+    }
+    if (url.pathname === '/api/error') {
+      // Errors from the page, passed on to Heimdall (the page itself can't: its origin is localhost on someone's PC).
+      if (req.method !== 'POST') return res.writeHead(405).end();
+      if (req.headers['x-agent-office'] !== '1') return res.writeHead(403).end('forbidden');
+      let body = '', size = 0;
+      req.on('data', (c) => { size += c.length; if (size <= 32 * 1024) body += c; });
+      req.on('end', () => {
+        res.writeHead(204).end();
+        if (!reporter || size > 32 * 1024) return;
+        try {
+          const e = JSON.parse(body);
+          const err = Object.assign(new Error(String(e.message || 'page error').slice(0, 1000)), { name: String(e.name || 'Error').slice(0, 100), stack: String(e.stack || '').slice(0, 16_000) });
+          reporter.capture(err, { platform: 'javascript', tags: { where: String(e.where || 'window').slice(0, 40) } });
+        } catch {}
       });
       return;
     }

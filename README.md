@@ -146,7 +146,7 @@ If Claude Code runs inside WSL and Cursor on Windows, run Agent Office where the
 
 ## Privacy
 
-The server listens on `127.0.0.1` only and never sends anything anywhere. Its only outgoing traffic is the update check: a `git fetch` from the repo's own upstream every 6 hours (turn it off with `AGENT_OFFICE_NO_UPDATE_CHECK=1`). The update endpoints only accept requests from the page itself (custom header, no CORS), so other websites can't trigger an update. It reads transcripts and session files from `~/.claude` and `~/.cursor`, and shows prompts, tool names and file names to whoever can open the page on your machine. It never writes to those folders, except `hooks install`/`hooks remove`, which only edit the two settings files above.
+The server listens on `127.0.0.1` only. It has two kinds of outgoing traffic. The update check is a `git fetch` from the repo's own upstream every 6 hours (turn it off with `AGENT_OFFICE_NO_UPDATE_CHECK=1`). Error reports go to the maintainer's error tracker (Heimdall, Sentry-compatible) when the office crashes or the page throws: the error message (with your home folder replaced by `~`), a stack trace with paths relative to the office folder, the version, the OS and the Node version. No prompts or transcripts. At most 30 reports per run; turn them off with `AGENT_OFFICE_NO_ERROR_REPORTS=1`. The update endpoints only accept requests from the page itself (custom header, no CORS), so other websites can't trigger an update. It reads transcripts and session files from `~/.claude` and `~/.cursor`, and shows prompts, tool names and file names to whoever can open the page on your machine. It never writes to those folders, except `hooks install`/`hooks remove`, which only edit the two settings files above.
 
 ## Development
 

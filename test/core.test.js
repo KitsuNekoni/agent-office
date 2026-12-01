@@ -515,3 +515,29 @@ test('store: a SubagentStop for an unknown helper does not remove a running one'
   store.apply('s', { t: 2001, type: 'subStop', id: 'other' });
   assert.equal(s().subs, 1);
 });
+
+import { parseStack, createReporter, scrubHome } from '../server/heimdall.js';
+
+test('heimdall: home folder is scrubbed from messages', () => {
+  assert.equal(scrubHome("ENOENT: '/home/kim/.claude/x.json'", '/home/kim'), "ENOENT: '~/.claude/x.json'");
+});
+
+test('heimdall: stack paths stay inside the office, no home folders', () => {
+  const root = '/home/someone/agent-office';
+  const frames = parseStack(`Error: x\n    at draw (${root}/server/store.js:10:5)\n    at /home/someone/other/lib.js:2:3\n    at node:internal/timers:1:1\nfn@http://localhost:4517/office.js:7:9`, root);
+  assert.deepEqual(frames.map((f) => [f.filename, f.in_app]), [['web/office.js', true], ['node:internal/timers', false], ['lib.js', false], ['server/store.js', true]]);
+});
+
+test('heimdall: sends an envelope with the key, and nothing when disabled', async () => {
+  const calls = [];
+  const post = async (url, opts) => { calls.push({ url, opts }); return { ok: true }; };
+  const r = createReporter({ dsn: 'https://abc@example.test/9', post, enabled: true });
+  assert.equal(await r.capture(new Error('boom')), true);
+  assert.equal(calls[0].url, 'https://example.test/api/9/envelope/');
+  assert.match(calls[0].opts.headers['x-sentry-auth'], /sentry_key=abc/);
+  const event = JSON.parse(calls[0].opts.body.trim().split('\n')[2]);
+  assert.equal(event.exception.values[0].value, 'boom');
+  const off = createReporter({ dsn: 'https://abc@example.test/9', post, enabled: false });
+  assert.equal(await off.capture(new Error('x')), false);
+  assert.equal(calls.length, 1);
+});

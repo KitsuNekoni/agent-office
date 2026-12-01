@@ -35,6 +35,9 @@ const port = Number(opt('--port') || process.env.AGENT_OFFICE_PORT || 4517);
 if (!Number.isInteger(port) || port < 1 || port > 65535) { console.error(`Invalid port: ${opt('--port') || process.env.AGENT_OFFICE_PORT}`); process.exit(1); }
 
 const { startServer } = await import('../server/index.js');
+const { createReporter } = await import('../server/heimdall.js');
+const reporter = createReporter();
+reporter.installProcessHandlers();
 // After an update: free the port, start the new code with the same arguments, environment and output, then stop.
 let restarting = false;
 function restart() {
@@ -46,7 +49,7 @@ function restart() {
   close();
   server.closeAllConnections();
 }
-const { server, close } = startServer({ port, restart });
+const { server, close } = startServer({ port, restart, reporter });
 server.on('error', (e) => {
   if (e.code === 'EADDRINUSE') { console.error(`Port ${port} is already in use: is Agent Office already running? Open http://localhost:${port} or pick another port with --port.`); process.exit(1); }
   throw e;

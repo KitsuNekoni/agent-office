@@ -1,5 +1,16 @@
 // Agent Office: mission control, fed by /events (SSE). Everything is drawn in code.
 {
+  // ── error reports: the server passes them on to Heimdall (at most 10 per page, each message once) ──
+  const reported = new Set();
+  const report = (err, where) => {
+    const e = err instanceof Error ? err : new Error(String(err?.message ?? err));
+    const k = `${e.name}: ${e.message}`;
+    if (reported.has(k) || reported.size >= 10) return;
+    reported.add(k);
+    fetch('/api/error', { method: 'POST', headers: { 'x-agent-office': '1', 'content-type': 'application/json' }, body: JSON.stringify({ name: e.name, message: e.message, stack: e.stack, where }) }).catch(() => {});
+  };
+  addEventListener('error', (ev) => report(ev.error || ev.message, 'window'));
+  addEventListener('unhandledrejection', (ev) => report(ev.reason, 'promise'));
   const KC = { start: '#6fa3b5', think: '#b48cff', read: '#5aa9ff', edit: '#3cf0b4', bash: '#e8e36a', web: '#ff8fc7', agent: '#7ee0ff', ask: '#ff8a3d', error: '#ff4d5e', idle: '#4a6470', gone: '#0b2029' };
   const KN = { start: 'starting', think: 'thinking', read: 'reading', edit: 'writing', bash: 'terminal', web: 'searching the web', agent: 'subagent at work', ask: 'waiting for you', error: 'error', idle: 'idle', gone: 'closed' };
   const CLIENT = { cli: { n: 'Terminal', c: '#3cf0b4' }, app: { n: 'Claude app', c: '#ffb27a' }, cursor: { n: 'Cursor', c: '#5aa9ff' }, 'cursor-cli': { n: 'Cursor CLI', c: '#c9a6ff' } };
@@ -39,7 +50,7 @@
   function connect() {
     const es = new EventSource('/events');
     es.onopen = () => { connected = true; };
-    es.onmessage = (e) => { connected = true; try { ingest(JSON.parse(e.data)); } catch (err) { console.error(err); } };
+    es.onmessage = (e) => { connected = true; try { ingest(JSON.parse(e.data)); } catch (err) { console.error(err); report(err, 'ingest'); } };
     es.onerror = () => { connected = false; };
   }
   connect();
@@ -375,7 +386,7 @@
     if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
     s = cw / W;
     ctx.setTransform(s, 0, 0, s, 0, 0);
-    try { draw(ctx, reduced ? 0 : nowMs / 1000, dt); } catch (err) { if (frame < 3) console.error(err); }
+    try { draw(ctx, reduced ? 0 : nowMs / 1000, dt); } catch (err) { if (frame < 3) console.error(err); report(err, 'draw'); }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     overlay(dpr, cw, ch);
     frames++; tip();
